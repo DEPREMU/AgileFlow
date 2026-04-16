@@ -65,9 +65,7 @@ function getTaskTitle(data: unknown, fallback = "Unknown task"): string {
   return typeof task?.title === "string" ? task.title : fallback;
 }
 
-function isMoveData(
-  data: unknown,
-): data is {
+function isMoveData(data: unknown): data is {
   fromStatus: TaskStatus;
   toStatus: TaskStatus;
   task?: { title?: string };

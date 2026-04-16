@@ -22,24 +22,12 @@ export class TaskFactory {
     };
 
     if (type === "Bug") {
-      return {
-        ...baseTask,
-        priority: "High",
-        tags: ["Bug"],
-        metadata: {
-          colorFlag: "red",
-        },
-      };
-    }
-
-    if (type === "Epic") {
-      return {
-        ...baseTask,
-        priority: "Low",
-        metadata: {
-          iconFlag: "Epic",
-        },
-      };
+      baseTask.tags.push("Bug");
+      baseTask.priority = "High";
+      baseTask.metadata = { colorFlag: "red" };
+    } else if (type === "Epic") {
+      baseTask.priority = "Low";
+      baseTask.metadata = { iconFlag: "Epic" };
     }
 
     return baseTask;
