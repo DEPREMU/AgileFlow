@@ -3,18 +3,42 @@ import { ITask } from "@/src/patterns/types";
 
 const DEFAULT_STORAGE_KEY = "agileflow.tasks";
 
+/**
+ * Adapter pattern implementation for browser localStorage.
+ *
+ * This class encapsulates Web Storage details and exposes the generic IDatabase
+ * contract so the domain layer remains independent of storage technology.
+ */
 export class LocalStorageAdapter implements IDatabase {
   constructor(private readonly storageKey = DEFAULT_STORAGE_KEY) {}
 
-  async saveTask(task: ITask): Promise<ITask> {
-    const tasks = await this.getTasks();
-    const nextTasks = [task, ...tasks.filter((current) => current.id !== task.id)];
-    this.persist(nextTasks);
+  async saveTask(task: ITask): Promise<void> {
     await this.simulateLatency();
-    return task;
+
+    const tasks = this.readTasks();
+    const nextTasks = [
+      task,
+      ...tasks.filter((current) => current.id !== task.id),
+    ];
+    this.persist(nextTasks);
   }
 
   async getTasks(): Promise<ITask[]> {
+    await this.simulateLatency();
+    return this.readTasks();
+  }
+
+  async updateTask(task: ITask): Promise<void> {
+    await this.simulateLatency();
+
+    const tasks = this.readTasks();
+    const nextTasks = tasks.map((current) =>
+      current.id === task.id ? task : current,
+    );
+    this.persist(nextTasks);
+  }
+
+  private readTasks(): ITask[] {
     if (!this.isStorageAvailable()) {
       return [];
     }
@@ -36,20 +60,6 @@ export class LocalStorageAdapter implements IDatabase {
     }
   }
 
-  async updateTask(task: ITask): Promise<ITask> {
-    const tasks = await this.getTasks();
-    const nextTasks = tasks.map((current) => {
-      if (current.id === task.id) {
-        return task;
-      }
-
-      return current;
-    });
-    this.persist(nextTasks);
-    await this.simulateLatency();
-    return task;
-  }
-
   private persist(tasks: ITask[]): void {
     if (!this.isStorageAvailable()) {
       return;
@@ -59,12 +69,15 @@ export class LocalStorageAdapter implements IDatabase {
   }
 
   private isStorageAvailable(): boolean {
-    return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+    return (
+      typeof window !== "undefined" &&
+      typeof window.localStorage !== "undefined"
+    );
   }
 
   private async simulateLatency(): Promise<void> {
     await new Promise((resolve) => {
-      setTimeout(resolve, 120);
+      setTimeout(resolve, 200);
     });
   }
 }

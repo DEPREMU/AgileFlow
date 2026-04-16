@@ -1,154 +1,182 @@
 # AgileFlow
 
-AgileFlow is a production-ready Agile Kanban Board built with Next.js (App Router), TypeScript, and Tailwind CSS for a Software Architecture university assignment (Evidence 4).
+AgileFlow is a Kanban application built with Next.js (App Router), TypeScript, and Tailwind CSS for a Software Architecture academic assignment (Unit 3, Evidence 4).
 
-The application demonstrates clean architecture decisions with three mandatory design patterns:
+The main goal of the project is to demonstrate architectural decoupling using three mandatory design patterns:
 
 - Factory Method
 - Adapter
 - Observer
 
-It is designed to run on Vercel Free Tier with a current infrastructure cost of 0 USD/month.
+## Project Status
 
-## Project Goals
+### Current functional state
 
-- Provide a functional Kanban experience with a clean, modern UI.
-- Keep business logic decoupled from UI and storage concerns.
-- Make future migration from local storage to cloud storage straightforward.
-- Meet architecture documentation requirements for academic evaluation.
+- The base board UI exists and allows creating/moving tasks from client components.
+- The domain in src/patterns was recently migrated to new typed contracts (TaskType/TaskStatus/events in the required evaluation format).
+- There is currently a temporary mismatch between UI and domain, so npm run build fails until app/components is fully aligned with the new contracts.
 
-## Main Features
+### Current build error
 
-### Kanban Board
+In the most recent validation, the build fails because app/components/AgileFlowContext.tsx imports UIUpdateObserver, an export that no longer exists in src/patterns/observer/observers.ts.
 
-- Three columns: To Do, In Progress, Done.
-- Create tasks with:
-	- Title
-	- Description
-	- Task type (Bug, Feature, Epic)
-- Move tasks across columns with action buttons.
+## Architectural Goals
 
-### Typed Task Creation (Factory)
-
-- Different task types receive different defaults automatically:
-	- Bug: high priority, red tag, high-priority flag.
-	- Feature: medium priority, neutral behavior.
-	- Epic: epic-specific icon/metadata defaults.
-
-### Persistence Layer (Adapter)
-
-- The app writes and reads tasks through an `IDatabase` contract.
-- Current implementation uses browser localStorage with async behavior.
-- Business logic does not depend directly on browser APIs.
-
-### Event System (Observer)
-
-- Task events are broadcast through a subject (`TaskEventManager`).
-- Independent observers react to the same event stream:
-	- Activity log updates
-	- UI reaction hook
-	- Toast notifications
-
-### System Architecture & Cost Page
-
-- Dedicated route: `/architecture`
-- Explains:
-	- Pattern usage
-	- Deployment model
-	- Cost constraints and budget alignment
+- Separate business logic from the UI layer.
+- Encapsulate persistence to migrate from localStorage to another backend without rewriting task logic.
+- Publish domain events for side effects (activity, notifications) without direct coupling.
+- Keep monthly operational cost at 0 USD during the prototype phase.
 
 ## Tech Stack
 
-- Next.js 16.2.4 (App Router)
+- Next.js 16.2.4
 - React 19.2.4
 - TypeScript (strict mode)
 - Tailwind CSS 4
 - ESLint 9 + eslint-config-next
 
-## Folder Structure
+## How The App Works
+
+## 1) Main Flow
+
+1. The user opens the main route /.
+2. KanbanBoard renders the form and columns.
+3. AgileFlowContext centralizes task state, activity log, and toasts.
+4. On task creation, the Factory generates a typed ITask entity with defaults.
+5. The task is persisted through an Adapter (LocalStorageAdapter) using the IDatabase contract.
+6. Domain events are emitted through TaskEventManager.
+7. Observers react to events and update logging/notifications.
+
+## 2) Persistence
+
+- Current implementation: browser localStorage.
+- Contract: saveTask, getTasks, updateTask.
+- All adapter methods are async.
+- Includes SSR guards to avoid server-side rendering crashes.
+- Simulates 200 ms latency to mimic a real backend.
+
+## 3) Domain Events
+
+- Supported event names: TASK_CREATED and TASK_MOVED.
+- TaskEventManager exposes subscribe, unsubscribe, and notify by event name.
+- ActivityLoggerObserver and ToastObserver are dummy implementations decoupled from final UI wiring.
+
+## Domain Model (src/patterns)
+
+### Core types
+
+- TaskType: Bug | Feature | Epic
+- TaskStatus: ToDo | InProgress | Done
+- TaskPriority: High | Medium | Low
+
+### ITask
+
+- id
+- title
+- description
+- status
+- type
+- priority
+- tags
+- optional metadata (flags such as color/icon)
+
+### Factory Method Rules
+
+TaskFactory.createTask(title, description, type) applies these defaults:
+
+- Bug: priority High, tags include Bug, metadata colorFlag red
+- Feature: priority Medium
+- Epic: priority Low, metadata iconFlag Epic
+- default status: ToDo
+- unique id with crypto.randomUUID() or fallback
+
+## Implemented Patterns
+
+### Factory Method (Creational)
+
+- Location: src/patterns/factory/TaskFactory.ts
+- Benefit: avoids scattered task-creation conditionals in UI components.
+
+### Adapter (Structural)
+
+- Location:
+  - src/patterns/adapter/IDatabase.ts
+  - src/patterns/adapter/LocalStorageAdapter.ts
+- Benefit: decouples domain logic from concrete storage details.
+
+### Observer (Behavioral)
+
+- Location:
+  - src/patterns/observer/TaskEventManager.ts
+  - src/patterns/observer/observers.ts
+- Benefit: separates side effects from the core task flow.
+
+For design trade-offs and detailed rationale, see PATTERNS.md.
+
+## Repository Structure
 
 ```text
 .
-├── app
-│   ├── architecture
-│   │   └── page.tsx
-│   ├── components
-│   │   ├── ActivityLog.tsx
-│   │   ├── AgileFlowApp.tsx
-│   │   ├── AgileFlowContext.tsx
-│   │   └── KanbanBoard.tsx
-│   ├── globals.css
-│   ├── layout.tsx
-│   └── page.tsx
-├── src
-│   └── patterns
-│       ├── adapter
-│       │   ├── IDatabase.ts
-│       │   └── LocalStorageAdapter.ts
-│       ├── factory
-│       │   └── TaskFactory.ts
-│       ├── observer
-│       │   ├── observers.ts
-│       │   └── TaskEventManager.ts
-│       ├── index.ts
-│       └── types.ts
-├── PATTERNS.md
-└── README.md
+|- app/
+|  |- architecture/page.tsx
+|  |- components/
+|  |  |- ActivityLog.tsx
+|  |  |- AgileFlowApp.tsx
+|  |  |- AgileFlowContext.tsx
+|  |  |- KanbanBoard.tsx
+|  |- api/
+|  |  |- tasks/                 (folder scaffolded, handlers not implemented)
+|  |- lib/
+|  |  |- patterns/              (reserved directory)
+|  |  |- server/                (reserved directory)
+|  |- globals.css
+|  |- layout.tsx
+|  |- page.tsx
+|- public/
+|- src/
+|  |- patterns/
+|  |  |- adapter/
+|  |  |  |- IDatabase.ts
+|  |  |  |- LocalStorageAdapter.ts
+|  |  |- factory/
+|  |  |  |- TaskFactory.ts
+|  |  |- observer/
+|  |  |  |- observers.ts
+|  |  |  |- TaskEventManager.ts
+|  |  |- index.ts
+|  |  |- types.ts
+|- AGENTS.md
+|- CLAUDE.md
+|- PATTERNS.md
+|- README.md
 ```
-
-## Architecture Overview
-
-### 1. Factory Method
-
-- Location: `src/patterns/factory/TaskFactory.ts`
-- Responsibility: creates typed task objects and applies default values.
-- Benefit: avoids creation conditionals spread across UI components.
-
-### 2. Adapter
-
-- Location:
-	- `src/patterns/adapter/IDatabase.ts`
-	- `src/patterns/adapter/LocalStorageAdapter.ts`
-- Responsibility: provides a storage abstraction for save/get/update operations.
-- Benefit: allows changing storage backend without rewriting board logic.
-
-### 3. Observer
-
-- Location:
-	- `src/patterns/observer/TaskEventManager.ts`
-	- `src/patterns/observer/observers.ts`
-- Responsibility: publishes task lifecycle events to registered observers.
-- Benefit: keeps side effects modular and decoupled.
-
-For a deeper explanation of trade-offs and decisions, see `PATTERNS.md`.
-
-## Data Flow
-
-1. User submits task form in Kanban UI.
-2. `TaskFactory` creates a strongly typed task object.
-3. Context updates in-memory state and persists via `IDatabase`.
-4. `TaskEventManager` publishes `task_created` or `task_moved`.
-5. Observers update activity log, toast messages, and UI reaction hooks.
 
 ## Routes
 
-- `/` main AgileFlow board
-- `/architecture` system architecture and cost analysis
+- /: main Kanban board
+- /architecture: architecture and cost page
 
-## Running the Project Locally
+## Scripts
+
+- npm run dev: starts development server
+- npm run build: production build
+- npm run start: runs generated production build
+- npm run lint: ESLint validation
+
+## Local Run
 
 ### Requirements
 
 - Node.js 20+
 - npm 10+
 
-### Install dependencies
+### Install
 
 ```bash
 npm install
 ```
 
-### Start development server
+### Development
 
 ```bash
 npm run dev
@@ -156,69 +184,52 @@ npm run dev
 
 Open http://localhost:3000
 
-## Quality Checks
+### Quality and Validation
 
 ```bash
 npm run lint
 npm run build
 ```
 
-`npm run build` validates TypeScript and production readiness for Vercel.
+Note: in the current repository state, npm run build fails due to integration mismatch between app/components and the new contracts in src/patterns.
 
-## Production Start (Local)
+## Deployment
 
-```bash
-npm run start
-```
+The project is intended to be deployed on Vercel Free tier.
 
-## Deployment on Vercel
-
-The project is deploy-ready with default Next.js configuration.
-
-### Recommended steps
+Recommended steps:
 
 1. Push repository to GitHub.
 2. Import project in Vercel.
-3. Keep framework preset as Next.js.
-4. Deploy without additional environment variables for the current localStorage mode.
+3. Use the default Next.js preset.
+4. Complete UI-domain alignment first so build passes before production promotion.
 
 ## Cost Model
 
-Current prototype cost profile:
+- Hosting: Vercel Free
+- Persistence: browser localStorage
+- Managed database: not required in this prototype
+- Current estimated monthly cost: 0 USD
 
-- Hosting: Vercel Free Tier
-- Storage: Browser localStorage
-- External DB: none
-- Estimated monthly infrastructure cost: 0 USD
+## Current Limitations
 
-Budget compliance target (assignment): 0 to 75 USD/month.
+- Single-user experience (local storage per browser/device).
+- No authentication/authorization.
+- No real-time collaboration.
+- No production API handlers implemented yet in app/api/tasks.
 
-## Limitations (Current Scope)
+## Recommended Roadmap
 
-- Single-user experience (browser-scoped data).
-- No real-time multi-user collaboration.
-- No authentication/authorization layer.
-- localStorage persistence is device/browser specific.
-
-## Future Enhancements
-
-- Add drag-and-drop between columns.
-- Add cloud persistence adapter (for example, Vercel KV) implementing `IDatabase`.
-- Add user accounts and role permissions.
-- Add filtering, search, and due dates.
-- Add unit tests for factory and observer flows.
-
-## Scripts
-
-- `npm run dev` start development server
-- `npm run build` production build
-- `npm run start` run production build
-- `npm run lint` run lint checks
+1. Align app/components with the new contracts in src/patterns.
+2. Reintroduce or adapt a UI observer if dedicated visual reaction is required.
+3. Implement handlers in app/api/tasks for a real server layer.
+4. Add unit tests for Factory, Adapter, and Observer.
+5. Add persistence migration toward a cloud adapter (for example Vercel KV).
 
 ## Academic Context
 
-This repository is intended to satisfy Unit 3 Evidence 4 for a Software Architecture course by demonstrating:
+This repository is designed to demonstrate:
 
 - practical use of creational, structural, and behavioral patterns,
-- architectural decoupling and extensibility,
-- deployment feasibility under strict budget constraints.
+- separation of concerns and extensibility,
+- operational feasibility under budget constraints.

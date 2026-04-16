@@ -1,23 +1,55 @@
-import { IObserver, ISubject, TaskEvent } from "@/src/patterns/types";
+import { IObserver } from "@/src/patterns/observer/observers";
+import { ITask, TaskStatus } from "@/src/patterns/types";
 
-export class TaskEventManager implements ISubject {
-  private readonly observers = new Set<IObserver>();
+export type TaskEventName = "TASK_CREATED" | "TASK_MOVED";
 
-  registerObserver(observer: IObserver): void {
-    this.observers.add(observer);
+export interface TaskCreatedData {
+  task: ITask;
+}
+
+export interface TaskMovedData {
+  task: ITask;
+  fromStatus: TaskStatus;
+  toStatus: TaskStatus;
+}
+
+export interface TaskEventDataMap {
+  TASK_CREATED: TaskCreatedData;
+  TASK_MOVED: TaskMovedData;
+}
+
+/**
+ * Observer pattern Subject implementation.
+ *
+ * Manages subscriptions by event name so each side effect can react
+ * only to the domain events it cares about.
+ */
+export class TaskEventManager {
+  private readonly observersByEvent: Map<TaskEventName, Set<IObserver>> =
+    new Map([
+      ["TASK_CREATED", new Set<IObserver>()],
+      ["TASK_MOVED", new Set<IObserver>()],
+    ]);
+
+  subscribe(eventName: TaskEventName, observer: IObserver): void {
+    this.observersByEvent.get(eventName)?.add(observer);
   }
 
-  removeObserver(observer: IObserver): void {
-    this.observers.delete(observer);
+  unsubscribe(eventName: TaskEventName, observer: IObserver): void {
+    this.observersByEvent.get(eventName)?.delete(observer);
   }
 
-  notify(event: TaskEvent): void {
-    for (const observer of this.observers) {
-      observer.update(event);
+  notify<K extends TaskEventName>(
+    eventName: K,
+    data: TaskEventDataMap[K],
+  ): void {
+    const observers = this.observersByEvent.get(eventName);
+    if (!observers) {
+      return;
     }
-  }
 
-  publish(event: TaskEvent): void {
-    this.notify(event);
+    for (const observer of observers) {
+      observer.update(data);
+    }
   }
 }

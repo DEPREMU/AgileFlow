@@ -1,73 +1,53 @@
-import { ActivityEntry, IObserver, TaskEvent, ToastMessage } from "@/src/patterns/types";
-
-type ActivityHandler = (entry: ActivityEntry) => void;
-type UiHandler = (event: TaskEvent) => void;
-type ToastHandler = (toast: ToastMessage) => void;
-
-function createId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+/**
+ * Observer contract.
+ *
+ * Kept intentionally generic so different observers can process
+ * event payloads without tight coupling to a single event schema.
+ */
+export interface IObserver {
+  update(data: any): void;
 }
 
-function toHumanStatus(status: "todo" | "in_progress" | "done"): string {
-  if (status === "in_progress") {
-    return "In Progress";
-  }
-
-  if (status === "todo") {
-    return "To Do";
-  }
-
-  return "Done";
-}
-
+/**
+ * Concrete observer for activity logging.
+ *
+ * This dummy implementation stores messages in memory and logs to console,
+ * so it can be connected later to React state or a remote audit stream.
+ */
 export class ActivityLoggerObserver implements IObserver {
-  constructor(private readonly onActivity: ActivityHandler) {}
+  private readonly entries: string[] = [];
 
-  update(event: TaskEvent): void {
-    const timestamp = event.occurredAt;
+  update(data: any): void {
+    const title =
+      typeof data?.task?.title === "string" ? data.task.title : "Unknown task";
+    const entry = `Activity: ${title} (${new Date().toISOString()})`;
+    this.entries.push(entry);
+    console.log(entry);
+  }
 
-    if (event.type === "task_created") {
-      this.onActivity({
-        id: createId(),
-        message: `Created ${event.payload.task.type.toUpperCase()} task: ${event.payload.task.title}`,
-        timestamp,
-      });
-      return;
-    }
-
-    this.onActivity({
-      id: createId(),
-      message: `Moved \"${event.payload.task.title}\" from ${toHumanStatus(event.payload.fromStatus)} to ${toHumanStatus(event.payload.toStatus)}`,
-      timestamp,
-    });
+  getEntries(): string[] {
+    return [...this.entries];
   }
 }
 
-export class UIUpdateObserver implements IObserver {
-  constructor(private readonly onUiUpdate: UiHandler) {}
-
-  update(event: TaskEvent): void {
-    this.onUiUpdate(event);
-  }
-}
-
+/**
+ * Concrete observer for toast notifications.
+ *
+ * This dummy implementation queues messages and logs them,
+ * enabling future wiring to UI notification components.
+ */
 export class ToastObserver implements IObserver {
-  constructor(private readonly onToast: ToastHandler) {}
+  private readonly messages: string[] = [];
 
-  update(event: TaskEvent): void {
-    if (event.type === "task_created") {
-      this.onToast({
-        id: createId(),
-        message: `Task created: ${event.payload.task.title}`,
-        timestamp: event.occurredAt,
-      });
-      return;
-    }
+  update(data: any): void {
+    const title =
+      typeof data?.task?.title === "string" ? data.task.title : "Task updated";
+    const message = `Toast: ${title}`;
+    this.messages.push(message);
+    console.log(message);
+  }
 
-    this.onToast({
-      id: createId(),
-      message: `Task moved to ${toHumanStatus(event.payload.toStatus)}: ${event.payload.task.title}`,
-      timestamp: event.occurredAt,
-    });
+  getMessages(): string[] {
+    return [...this.messages];
   }
 }

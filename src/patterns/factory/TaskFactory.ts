@@ -1,76 +1,59 @@
-import { CreateTaskInput, ITask, ITaskFactory, TaskType } from "@/src/patterns/types";
+import { ITask, TaskType } from "@/src/patterns/types";
 
-interface TaskCreator {
-  create(input: CreateTaskInput, timestamp: string): ITask;
-}
+/**
+ * Factory Method pattern implementation.
+ *
+ * Centralizes task construction so UI/components never need branching logic
+ * for default values based on task type.
+ */
+export class TaskFactory {
+  static createTask(title: string, description: string, type: TaskType): ITask {
+    const normalizedTitle = title.trim();
+    const normalizedDescription = description.trim();
 
-class BugTaskCreator implements TaskCreator {
-  create(input: CreateTaskInput, timestamp: string): ITask {
-    return {
-      id: crypto.randomUUID(),
-      title: input.title.trim(),
-      description: input.description.trim(),
-      type: "bug",
-      status: "todo",
-      priority: "high",
-      colorTag: "red",
-      icon: "bug",
-      isHighPriority: true,
-      createdAt: timestamp,
-      updatedAt: timestamp,
+    const baseTask: ITask = {
+      id: TaskFactory.generateId(),
+      title: normalizedTitle,
+      description: normalizedDescription,
+      status: "ToDo",
+      type,
+      priority: "Medium",
+      tags: [],
     };
-  }
-}
 
-class FeatureTaskCreator implements TaskCreator {
-  create(input: CreateTaskInput, timestamp: string): ITask {
-    return {
-      id: crypto.randomUUID(),
-      title: input.title.trim(),
-      description: input.description.trim(),
-      type: "feature",
-      status: "todo",
-      priority: "medium",
-      colorTag: "blue",
-      icon: "spark",
-      isHighPriority: false,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-  }
-}
+    if (type === "Bug") {
+      return {
+        ...baseTask,
+        priority: "High",
+        tags: ["Bug"],
+        metadata: {
+          colorFlag: "red",
+        },
+      };
+    }
 
-class EpicTaskCreator implements TaskCreator {
-  create(input: CreateTaskInput, timestamp: string): ITask {
-    return {
-      id: crypto.randomUUID(),
-      title: input.title.trim(),
-      description: input.description.trim(),
-      type: "epic",
-      status: "todo",
-      priority: "low",
-      colorTag: "amber",
-      icon: "milestone",
-      isHighPriority: false,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-  }
-}
+    if (type === "Epic") {
+      return {
+        ...baseTask,
+        priority: "Low",
+        metadata: {
+          iconFlag: "Epic",
+        },
+      };
+    }
 
-export class TaskFactory implements ITaskFactory {
-  private readonly creators: Record<TaskType, TaskCreator>;
-
-  constructor() {
-    this.creators = {
-      bug: new BugTaskCreator(),
-      feature: new FeatureTaskCreator(),
-      epic: new EpicTaskCreator(),
-    };
+    return baseTask;
   }
 
-  createTask(input: CreateTaskInput): ITask {
-    const timestamp = new Date().toISOString();
-    return this.creators[input.type].create(input, timestamp);
+  private static generateId(): string {
+    if (
+      typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+    ) {
+      return crypto.randomUUID();
+    }
+
+    const randomPart = Math.random().toString(36).slice(2, 10);
+    return `${Date.now()}-${randomPart}`;
   }
 }

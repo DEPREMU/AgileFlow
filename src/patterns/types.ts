@@ -1,69 +1,42 @@
-export type TaskType = "bug" | "feature" | "epic";
+/**
+ * Represents the domain-level task categories.
+ *
+ * This core type is used by the Factory Method to assign defaults
+ * without leaking conditional creation logic into the UI layer.
+ */
+export type TaskType = "Bug" | "Feature" | "Epic";
 
-export type TaskStatus = "todo" | "in_progress" | "done";
+/**
+ * Represents the Kanban workflow columns.
+ */
+export type TaskStatus = "ToDo" | "InProgress" | "Done";
 
-export type TaskPriority = "high" | "medium" | "low";
+/**
+ * Represents normalized priority values managed by domain logic.
+ */
+export type TaskPriority = "High" | "Medium" | "Low";
 
+/**
+ * Optional metadata used by presentation layers.
+ *
+ * Keeping this grouped avoids coupling the domain model to specific UI components,
+ * while still allowing pattern-specific flags (color/icon) required by the assignment.
+ */
+export interface TaskMetadata {
+  colorFlag?: "red";
+  iconFlag?: "Epic";
+}
+
+/**
+ * Core task entity for AgileFlow domain logic.
+ */
 export interface ITask {
   id: string;
   title: string;
   description: string;
-  type: TaskType;
   status: TaskStatus;
-  priority: TaskPriority;
-  colorTag: string;
-  icon: string;
-  isHighPriority: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateTaskInput {
-  title: string;
-  description: string;
   type: TaskType;
-}
-
-export interface ITaskFactory {
-  createTask(input: CreateTaskInput): ITask;
-}
-
-export type TaskEvent =
-  | {
-      type: "task_created";
-      occurredAt: string;
-      payload: {
-        task: ITask;
-      };
-    }
-  | {
-      type: "task_moved";
-      occurredAt: string;
-      payload: {
-        task: ITask;
-        fromStatus: TaskStatus;
-        toStatus: TaskStatus;
-      };
-    };
-
-export interface ActivityEntry {
-  id: string;
-  message: string;
-  timestamp: string;
-}
-
-export interface ToastMessage {
-  id: string;
-  message: string;
-  timestamp: string;
-}
-
-export interface IObserver {
-  update(event: TaskEvent): void;
-}
-
-export interface ISubject {
-  registerObserver(observer: IObserver): void;
-  removeObserver(observer: IObserver): void;
-  notify(event: TaskEvent): void;
+  priority: TaskPriority;
+  tags: string[];
+  metadata?: TaskMetadata;
 }
