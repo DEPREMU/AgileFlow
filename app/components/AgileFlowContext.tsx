@@ -56,6 +56,39 @@ interface ServicesBundle {
   eventManager: TaskEventManager;
 }
 
+function getTaskTitle(data: unknown, fallback = "Unknown task"): string {
+  if (typeof data !== "object" || data === null || !("task" in data)) {
+    return fallback;
+  }
+
+  const task = (data as { task?: { title?: unknown } }).task;
+  return typeof task?.title === "string" ? task.title : fallback;
+}
+
+function isMoveData(
+  data: unknown,
+): data is {
+  fromStatus: TaskStatus;
+  toStatus: TaskStatus;
+  task?: { title?: string };
+} {
+  if (typeof data !== "object" || data === null) {
+    return false;
+  }
+
+  const raw = data as {
+    fromStatus?: unknown;
+    toStatus?: unknown;
+  };
+
+  return (
+    typeof raw.fromStatus === "string" &&
+    typeof raw.toStatus === "string" &&
+    ["ToDo", "InProgress", "Done"].includes(raw.fromStatus) &&
+    ["ToDo", "InProgress", "Done"].includes(raw.toStatus)
+  );
+}
+
 export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
   const [tasks, setTasks] = useState<ITask[]>([]);
   const [activities, setActivities] = useState<ActivityEntry[]>([]);
@@ -90,43 +123,23 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
       eventManager,
     };
 
-    const parseActivityEntry = (
-      rawValue: string,
-    ): { message: string; timestamp: string } => {
-      const match = rawValue.match(/^Activity:\s*(.+)\s\(([^)]+)\)$/);
-      if (!match) {
-        return {
-          message: rawValue,
-          timestamp: new Date().toISOString(),
-        };
-      }
-
-      return {
-        message: match[1],
-        timestamp: match[2],
-      };
-    };
-
     const activityBridge: IObserver = {
-      update() {
+      update(data) {
         if (!isMounted) {
           return;
         }
 
-        const entries = activityObserver.getEntries();
-        const latestEntry = entries[entries.length - 1];
-        if (!latestEntry) {
-          return;
-        }
-
-        const parsed = parseActivityEntry(latestEntry);
+        const title = getTaskTitle(data);
+        const message = isMoveData(data)
+          ? `Moved \"${title}\" from ${data.fromStatus} to ${data.toStatus}`
+          : `Created \"${title}\"`;
 
         setActivities((current) =>
           [
             {
               id: createUiId(),
-              message: parsed.message,
-              timestamp: parsed.timestamp,
+              message,
+              timestamp: new Date().toISOString(),
             },
             ...current,
           ].slice(0, 40),
@@ -135,22 +148,21 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
     };
 
     const toastBridge: IObserver = {
-      update() {
+      update(data) {
         if (!isMounted) {
           return;
         }
 
-        const messages = toastObserver.getMessages();
-        const latestMessage = messages[messages.length - 1];
-        if (!latestMessage) {
-          return;
-        }
+        const title = getTaskTitle(data, "Task updated");
+        const message = isMoveData(data)
+          ? `${title} moved to ${data.toStatus}`
+          : `${title} created`;
 
         setToasts((current) =>
           [
             {
               id: createUiId(),
-              message: latestMessage.replace(/^Toast:\s*/i, ""),
+              message,
               timestamp: new Date().toISOString(),
             },
             ...current,
