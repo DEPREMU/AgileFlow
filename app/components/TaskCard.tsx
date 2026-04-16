@@ -69,7 +69,12 @@ export function TaskCard({ task, onMove }: TaskCardProps) {
 
   return (
     <article
-      className={`rounded-2xl border bg-white p-4 shadow-sm transition hover:shadow-md ${getCardBorder(task)}`}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.setData("text/plain", task.id);
+        event.dataTransfer.effectAllowed = "move";
+      }}
+      className={`cursor-grab rounded-2xl border bg-white p-4 shadow-sm transition hover:shadow-md active:cursor-grabbing ${getCardBorder(task)}`}
     >
       <div className="mb-3 flex items-center justify-between gap-3">
         <span

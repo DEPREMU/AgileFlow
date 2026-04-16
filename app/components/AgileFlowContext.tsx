@@ -10,6 +10,8 @@ import {
   useState,
 } from "react";
 import {
+  CloudApiAdapter,
+  IDatabase,
   ITask,
   IObserver,
   LocalStorageAdapter,
@@ -39,21 +41,34 @@ export interface ToastMessage {
   timestamp: string;
 }
 
+export type CollaborationMode = "Local" | "Cloud";
+
 interface AgileFlowContextValue {
   tasks: ITask[];
   activities: ActivityEntry[];
   toasts: ToastMessage[];
   isReady: boolean;
+  isAuthenticating: boolean;
+  currentUser: string | null;
+  collaborationMode: CollaborationMode;
   createTask: (input: CreateTaskInput) => Promise<void>;
   moveTask: (taskId: string, nextStatus: TaskStatus) => Promise<void>;
+  signIn: (userId: string) => Promise<{ ok: boolean; error?: string }>;
+  signOut: () => Promise<void>;
   dismissToast: (toastId: string) => void;
 }
 
 const AgileFlowContext = createContext<AgileFlowContextValue | null>(null);
 
 interface ServicesBundle {
-  database: LocalStorageAdapter;
+  database: IDatabase;
   eventManager: TaskEventManager;
+}
+
+interface SessionResponse {
+  authenticated?: boolean;
+  userId?: string | null;
+  error?: string;
 }
 
 function getTaskTitle(data: unknown, fallback = "Unknown task"): string {
@@ -92,6 +107,10 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
   const [activities, setActivities] = useState<ActivityEntry[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isReady, setIsReady] = useState(false);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [currentUser, setCurrentUser] = useState<string | null>(null);
+  const [collaborationMode, setCollaborationMode] =
+    useState<CollaborationMode>("Local");
   const servicesRef = useRef<ServicesBundle | null>(null);
 
   const dismissToast = useCallback((toastId: string) => {
@@ -109,16 +128,41 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }, []);
 
+  const loadTasksFromDatabase = useCallback(async (database: IDatabase) => {
+    const loaded = await database.getTasks();
+    setTasks(loaded);
+  }, []);
+
+  const switchToLocalMode = useCallback(async () => {
+    const services = servicesRef.current;
+    if (!services) {
+      return;
+    }
+
+    const localDatabase = new LocalStorageAdapter();
+    services.database = localDatabase;
+    setCollaborationMode("Local");
+    setCurrentUser(null);
+    await loadTasksFromDatabase(localDatabase);
+  }, [loadTasksFromDatabase]);
+
   useEffect(() => {
     let isMounted = true;
-    const database = new LocalStorageAdapter();
     const eventManager = new TaskEventManager();
     const activityObserver = new ActivityLoggerObserver();
     const toastObserver = new ToastObserver();
 
     servicesRef.current = {
-      database,
+      database: new LocalStorageAdapter(),
       eventManager,
+    };
+
+    const setTasksIfMounted = (nextTasks: ITask[]) => {
+      if (!isMounted) {
+        return;
+      }
+
+      setTasks(nextTasks);
     };
 
     const activityBridge: IObserver = {
@@ -178,17 +222,55 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
     eventManager.subscribe("TASK_CREATED", toastBridge);
     eventManager.subscribe("TASK_MOVED", toastBridge);
 
-    const loadTasks = async () => {
-      const loaded = await database.getTasks();
+    const bootstrap = async () => {
+      try {
+        const response = await fetch("/api/auth/session", {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          throw new Error("Failed to read collaboration session");
+        }
+
+        const payload = (await response.json()) as SessionResponse;
+        if (payload.authenticated && typeof payload.userId === "string") {
+          const cloudDatabase = new CloudApiAdapter();
+          const loaded = await cloudDatabase.getTasks();
+          if (!isMounted) {
+            return;
+          }
+
+          if (servicesRef.current) {
+            servicesRef.current.database = cloudDatabase;
+          }
+          setCurrentUser(payload.userId);
+          setCollaborationMode("Cloud");
+          setTasksIfMounted(loaded);
+          return;
+        }
+      } catch {
+      }
+
+      const localDatabase = new LocalStorageAdapter();
+      const loaded = await localDatabase.getTasks();
       if (!isMounted) {
         return;
       }
 
-      setTasks(loaded);
-      setIsReady(true);
+      if (servicesRef.current) {
+        servicesRef.current.database = localDatabase;
+      }
+      setCurrentUser(null);
+      setCollaborationMode("Local");
+      setTasksIfMounted(loaded);
     };
 
-    void loadTasks();
+    void bootstrap().finally(() => {
+      if (isMounted) {
+        setIsReady(true);
+      }
+    });
 
     return () => {
       isMounted = false;
@@ -204,6 +286,74 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
       eventManager.unsubscribe("TASK_MOVED", toastBridge);
     };
   }, [createUiId]);
+
+  const signIn = useCallback(
+    async (userId: string): Promise<{ ok: boolean; error?: string }> => {
+      const trimmedUser = userId.trim();
+      if (!trimmedUser) {
+        return { ok: false, error: "User id is required" };
+      }
+
+      setIsAuthenticating(true);
+      setIsReady(false);
+
+      try {
+        const response = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({ userId: trimmedUser }),
+        });
+
+        const payload = (await response.json()) as SessionResponse;
+        if (!response.ok || !payload.authenticated) {
+          return {
+            ok: false,
+            error: payload.error ?? "Unable to authenticate user",
+          };
+        }
+
+        const services = servicesRef.current;
+        if (!services) {
+          return { ok: false, error: "Service unavailable" };
+        }
+
+        const cloudDatabase = new CloudApiAdapter();
+        services.database = cloudDatabase;
+        setCurrentUser(payload.userId ?? trimmedUser);
+        setCollaborationMode("Cloud");
+        await loadTasksFromDatabase(cloudDatabase);
+        return { ok: true };
+      } catch {
+        return {
+          ok: false,
+          error: "Unable to connect to collaboration API",
+        };
+      } finally {
+        setIsReady(true);
+        setIsAuthenticating(false);
+      }
+    },
+    [loadTasksFromDatabase],
+  );
+
+  const signOut = useCallback(async () => {
+    setIsAuthenticating(true);
+    setIsReady(false);
+
+    try {
+      await fetch("/api/auth/session", {
+        method: "DELETE",
+        credentials: "include",
+      });
+      await switchToLocalMode();
+    } finally {
+      setIsAuthenticating(false);
+      setIsReady(true);
+    }
+  }, [switchToLocalMode]);
 
   useEffect(() => {
     if (toasts.length === 0) {
@@ -231,10 +381,17 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
       input.description,
       input.type,
     );
-    setTasks((current) => [newTask, ...current]);
-    await services.database.saveTask(newTask);
+
+    try {
+      setTasks((current) => [newTask, ...current]);
+      await services.database.saveTask(newTask);
+    } catch {
+      await loadTasksFromDatabase(services.database);
+      return;
+    }
+
     services.eventManager.notify("TASK_CREATED", { task: newTask });
-  }, []);
+  }, [loadTasksFromDatabase]);
 
   const moveTask = useCallback(
     async (taskId: string, nextStatus: TaskStatus) => {
@@ -257,14 +414,20 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
         current.map((task) => (task.id === taskId ? updatedTask : task)),
       );
 
-      await services.database.updateTask(updatedTask);
+      try {
+        await services.database.updateTask(updatedTask);
+      } catch {
+        await loadTasksFromDatabase(services.database);
+        return;
+      }
+
       services.eventManager.notify("TASK_MOVED", {
         task: updatedTask,
         fromStatus: currentTask.status,
         toStatus: nextStatus,
       });
     },
-    [tasks],
+    [tasks, loadTasksFromDatabase],
   );
 
   const value = useMemo<AgileFlowContextValue>(
@@ -273,11 +436,29 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
       activities,
       toasts,
       isReady,
+      isAuthenticating,
+      currentUser,
+      collaborationMode,
       createTask,
       moveTask,
+      signIn,
+      signOut,
       dismissToast,
     }),
-    [tasks, activities, toasts, isReady, createTask, moveTask, dismissToast],
+    [
+      tasks,
+      activities,
+      toasts,
+      isReady,
+      isAuthenticating,
+      currentUser,
+      collaborationMode,
+      createTask,
+      moveTask,
+      signIn,
+      signOut,
+      dismissToast,
+    ],
   );
 
   return (

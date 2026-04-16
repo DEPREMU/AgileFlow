@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { DragEvent, useMemo, useState } from "react";
 import { useAgileFlow } from "@/app/components/AgileFlowContext";
 import { TaskStatus } from "@/src/patterns";
 import { TaskCard } from "@/app/components/TaskCard";
@@ -19,6 +19,7 @@ const COLUMNS: ColumnDefinition[] = [
 
 export function KanbanBoard() {
   const { tasks, moveTask, isReady } = useAgileFlow();
+  const [activeDropZone, setActiveDropZone] = useState<TaskStatus | null>(null);
 
   const groupedTasks = useMemo(() => {
     return {
@@ -27,6 +28,32 @@ export function KanbanBoard() {
       Done: tasks.filter((task) => task.status === "Done"),
     };
   }, [tasks]);
+
+  const handleDragOver = (event: DragEvent<HTMLElement>, column: TaskStatus) => {
+    event.preventDefault();
+    if (activeDropZone !== column) {
+      setActiveDropZone(column);
+    }
+  };
+
+  const handleDrop = (event: DragEvent<HTMLElement>, column: TaskStatus) => {
+    event.preventDefault();
+    setActiveDropZone(null);
+
+    const taskId = event.dataTransfer.getData("text/plain");
+    if (!taskId) {
+      return;
+    }
+
+    void moveTask(taskId, column);
+  };
+
+  const handleDragLeaveBoard = (event: DragEvent<HTMLElement>) => {
+    const nextTarget = event.relatedTarget;
+    if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+      setActiveDropZone(null);
+    }
+  };
 
   return (
     <section className="flex-1 space-y-5">
@@ -60,7 +87,14 @@ export function KanbanBoard() {
         {COLUMNS.map((column) => (
           <section
             key={column.id}
-            className="rounded-3xl border border-zinc-200 bg-white/80 p-4 shadow-sm backdrop-blur"
+            onDragOver={(event) => handleDragOver(event, column.id)}
+            onDrop={(event) => handleDrop(event, column.id)}
+            onDragLeave={handleDragLeaveBoard}
+            className={`rounded-3xl border bg-white/80 p-4 shadow-sm backdrop-blur transition-colors ${
+              activeDropZone === column.id
+                ? "border-orange-400 ring-2 ring-orange-200"
+                : "border-zinc-200"
+            }`}
           >
             <header className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-semibold text-zinc-900">
