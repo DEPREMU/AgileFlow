@@ -10,18 +10,34 @@ import {
   useState,
 } from "react";
 import {
-  ActivityEntry,
-  CreateTaskInput,
   ITask,
+  IObserver,
   LocalStorageAdapter,
   TaskEventManager,
   TaskFactory,
   TaskStatus,
-  ToastMessage,
+  TaskType,
   ActivityLoggerObserver,
   ToastObserver,
-  UIUpdateObserver,
 } from "@/src/patterns";
+
+export interface CreateTaskInput {
+  title: string;
+  description: string;
+  type: TaskType;
+}
+
+export interface ActivityEntry {
+  id: string;
+  message: string;
+  timestamp: string;
+}
+
+export interface ToastMessage {
+  id: string;
+  message: string;
+  timestamp: string;
+}
 
 interface AgileFlowContextValue {
   tasks: ITask[];
@@ -35,55 +51,125 @@ interface AgileFlowContextValue {
 
 const AgileFlowContext = createContext<AgileFlowContextValue | null>(null);
 
+interface ServicesBundle {
+  database: LocalStorageAdapter;
+  eventManager: TaskEventManager;
+}
+
 export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
   const [tasks, setTasks] = useState<ITask[]>([]);
   const [activities, setActivities] = useState<ActivityEntry[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isReady, setIsReady] = useState(false);
-  const [, setUiEventCounter] = useState(0);
-
-  const factoryRef = useRef(new TaskFactory());
-  const databaseRef = useRef(new LocalStorageAdapter());
-  const eventManagerRef = useRef(new TaskEventManager());
+  const servicesRef = useRef<ServicesBundle | null>(null);
 
   const dismissToast = useCallback((toastId: string) => {
     setToasts((current) => current.filter((toast) => toast.id !== toastId));
   }, []);
 
-  const handleActivity = useCallback((entry: ActivityEntry) => {
-    setActivities((current) => [entry, ...current].slice(0, 40));
+  const createUiId = useCallback(() => {
+    if (
+      typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+    ) {
+      return crypto.randomUUID();
+    }
+
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }, []);
-
-  const handleToast = useCallback((toast: ToastMessage) => {
-    setToasts((current) => [toast, ...current].slice(0, 5));
-  }, []);
-
-  const handleUiUpdate = useCallback(() => {
-    setUiEventCounter((current) => current + 1);
-  }, []);
-
-  useEffect(() => {
-    const eventManager = eventManagerRef.current;
-    const activityObserver = new ActivityLoggerObserver(handleActivity);
-    const toastObserver = new ToastObserver(handleToast);
-    const uiObserver = new UIUpdateObserver(handleUiUpdate);
-
-    eventManager.registerObserver(activityObserver);
-    eventManager.registerObserver(toastObserver);
-    eventManager.registerObserver(uiObserver);
-
-    return () => {
-      eventManager.removeObserver(activityObserver);
-      eventManager.removeObserver(toastObserver);
-      eventManager.removeObserver(uiObserver);
-    };
-  }, [handleActivity, handleToast, handleUiUpdate]);
 
   useEffect(() => {
     let isMounted = true;
+    const database = new LocalStorageAdapter();
+    const eventManager = new TaskEventManager();
+    const activityObserver = new ActivityLoggerObserver();
+    const toastObserver = new ToastObserver();
+
+    servicesRef.current = {
+      database,
+      eventManager,
+    };
+
+    const parseActivityEntry = (
+      rawValue: string,
+    ): { message: string; timestamp: string } => {
+      const match = rawValue.match(/^Activity:\s*(.+)\s\(([^)]+)\)$/);
+      if (!match) {
+        return {
+          message: rawValue,
+          timestamp: new Date().toISOString(),
+        };
+      }
+
+      return {
+        message: match[1],
+        timestamp: match[2],
+      };
+    };
+
+    const activityBridge: IObserver = {
+      update() {
+        if (!isMounted) {
+          return;
+        }
+
+        const entries = activityObserver.getEntries();
+        const latestEntry = entries[entries.length - 1];
+        if (!latestEntry) {
+          return;
+        }
+
+        const parsed = parseActivityEntry(latestEntry);
+
+        setActivities((current) =>
+          [
+            {
+              id: createUiId(),
+              message: parsed.message,
+              timestamp: parsed.timestamp,
+            },
+            ...current,
+          ].slice(0, 40),
+        );
+      },
+    };
+
+    const toastBridge: IObserver = {
+      update() {
+        if (!isMounted) {
+          return;
+        }
+
+        const messages = toastObserver.getMessages();
+        const latestMessage = messages[messages.length - 1];
+        if (!latestMessage) {
+          return;
+        }
+
+        setToasts((current) =>
+          [
+            {
+              id: createUiId(),
+              message: latestMessage.replace(/^Toast:\s*/i, ""),
+              timestamp: new Date().toISOString(),
+            },
+            ...current,
+          ].slice(0, 5),
+        );
+      },
+    };
+
+    eventManager.subscribe("TASK_CREATED", activityObserver);
+    eventManager.subscribe("TASK_MOVED", activityObserver);
+    eventManager.subscribe("TASK_CREATED", toastObserver);
+    eventManager.subscribe("TASK_MOVED", toastObserver);
+    eventManager.subscribe("TASK_CREATED", activityBridge);
+    eventManager.subscribe("TASK_MOVED", activityBridge);
+    eventManager.subscribe("TASK_CREATED", toastBridge);
+    eventManager.subscribe("TASK_MOVED", toastBridge);
 
     const loadTasks = async () => {
-      const loaded = await databaseRef.current.getTasks();
+      const loaded = await database.getTasks();
       if (!isMounted) {
         return;
       }
@@ -96,8 +182,18 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       isMounted = false;
+      servicesRef.current = null;
+
+      eventManager.unsubscribe("TASK_CREATED", activityObserver);
+      eventManager.unsubscribe("TASK_MOVED", activityObserver);
+      eventManager.unsubscribe("TASK_CREATED", toastObserver);
+      eventManager.unsubscribe("TASK_MOVED", toastObserver);
+      eventManager.unsubscribe("TASK_CREATED", activityBridge);
+      eventManager.unsubscribe("TASK_MOVED", activityBridge);
+      eventManager.unsubscribe("TASK_CREATED", toastBridge);
+      eventManager.unsubscribe("TASK_MOVED", toastBridge);
     };
-  }, []);
+  }, [createUiId]);
 
   useEffect(() => {
     if (toasts.length === 0) {
@@ -115,22 +211,28 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
   }, [toasts, dismissToast]);
 
   const createTask = useCallback(async (input: CreateTaskInput) => {
-    const newTask = factoryRef.current.createTask(input);
+    const services = servicesRef.current;
+    if (!services) {
+      return;
+    }
 
+    const newTask = TaskFactory.createTask(
+      input.title,
+      input.description,
+      input.type,
+    );
     setTasks((current) => [newTask, ...current]);
-    await databaseRef.current.saveTask(newTask);
-
-    eventManagerRef.current.publish({
-      type: "task_created",
-      occurredAt: new Date().toISOString(),
-      payload: {
-        task: newTask,
-      },
-    });
+    await services.database.saveTask(newTask);
+    services.eventManager.notify("TASK_CREATED", { task: newTask });
   }, []);
 
   const moveTask = useCallback(
     async (taskId: string, nextStatus: TaskStatus) => {
+      const services = servicesRef.current;
+      if (!services) {
+        return;
+      }
+
       const currentTask = tasks.find((task) => task.id === taskId);
       if (!currentTask || currentTask.status === nextStatus) {
         return;
@@ -139,32 +241,20 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
       const updatedTask: ITask = {
         ...currentTask,
         status: nextStatus,
-        updatedAt: new Date().toISOString(),
       };
 
       setTasks((current) =>
-        current.map((task) => {
-          if (task.id === taskId) {
-            return updatedTask;
-          }
-
-          return task;
-        })
+        current.map((task) => (task.id === taskId ? updatedTask : task)),
       );
 
-      await databaseRef.current.updateTask(updatedTask);
-
-      eventManagerRef.current.publish({
-        type: "task_moved",
-        occurredAt: new Date().toISOString(),
-        payload: {
-          task: updatedTask,
-          fromStatus: currentTask.status,
-          toStatus: nextStatus,
-        },
+      await services.database.updateTask(updatedTask);
+      services.eventManager.notify("TASK_MOVED", {
+        task: updatedTask,
+        fromStatus: currentTask.status,
+        toStatus: nextStatus,
       });
     },
-    [tasks]
+    [tasks],
   );
 
   const value = useMemo<AgileFlowContextValue>(
@@ -177,10 +267,14 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
       moveTask,
       dismissToast,
     }),
-    [tasks, activities, toasts, isReady, createTask, moveTask, dismissToast]
+    [tasks, activities, toasts, isReady, createTask, moveTask, dismissToast],
   );
 
-  return <AgileFlowContext.Provider value={value}>{children}</AgileFlowContext.Provider>;
+  return (
+    <AgileFlowContext.Provider value={value}>
+      {children}
+    </AgileFlowContext.Provider>
+  );
 }
 
 export function useAgileFlow(): AgileFlowContextValue {

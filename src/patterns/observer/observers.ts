@@ -5,7 +5,35 @@
  * event payloads without tight coupling to a single event schema.
  */
 export interface IObserver {
-  update(data: any): void;
+  update(data: unknown): void;
+}
+
+function extractTaskTitle(data: unknown, fallback: string): string {
+  if (typeof data !== "object" || data === null || !("task" in data)) {
+    return fallback;
+  }
+
+  const maybeTask = (data as { task?: { title?: unknown } }).task;
+  return typeof maybeTask?.title === "string" ? maybeTask.title : fallback;
+}
+
+function isMovedEvent(
+  data: unknown,
+): data is {
+  fromStatus: string;
+  toStatus: string;
+  task?: { title?: unknown };
+} {
+  if (typeof data !== "object" || data === null) {
+    return false;
+  }
+
+  return (
+    "fromStatus" in data &&
+    typeof (data as { fromStatus?: unknown }).fromStatus === "string" &&
+    "toStatus" in data &&
+    typeof (data as { toStatus?: unknown }).toStatus === "string"
+  );
 }
 
 /**
@@ -17,10 +45,12 @@ export interface IObserver {
 export class ActivityLoggerObserver implements IObserver {
   private readonly entries: string[] = [];
 
-  update(data: any): void {
-    const title =
-      typeof data?.task?.title === "string" ? data.task.title : "Unknown task";
-    const entry = `Activity: ${title} (${new Date().toISOString()})`;
+  update(data: unknown): void {
+    const title = extractTaskTitle(data, "Unknown task");
+    const action = isMovedEvent(data)
+      ? `Moved \"${title}\" from ${data.fromStatus} to ${data.toStatus}`
+      : `Created \"${title}\"`;
+    const entry = `Activity: ${action} (${new Date().toISOString()})`;
     this.entries.push(entry);
     console.log(entry);
   }
@@ -39,10 +69,11 @@ export class ActivityLoggerObserver implements IObserver {
 export class ToastObserver implements IObserver {
   private readonly messages: string[] = [];
 
-  update(data: any): void {
-    const title =
-      typeof data?.task?.title === "string" ? data.task.title : "Task updated";
-    const message = `Toast: ${title}`;
+  update(data: unknown): void {
+    const title = extractTaskTitle(data, "Task updated");
+    const message = isMovedEvent(data)
+      ? `Toast: ${title} moved to ${data.toStatus}`
+      : `Toast: ${title} created`;
     this.messages.push(message);
     console.log(message);
   }
