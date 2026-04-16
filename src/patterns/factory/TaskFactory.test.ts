@@ -20,7 +20,11 @@ describe("TaskFactory", () => {
   });
 
   it("creates Feature tasks with medium priority and no flags", () => {
-    const task = TaskFactory.createTask("Export CSV", "Allow exports", "Feature");
+    const task = TaskFactory.createTask(
+      "Export CSV",
+      "Allow exports",
+      "Feature",
+    );
 
     expect(task.priority).toBe("Medium");
     expect(task.metadata).toBeUndefined();

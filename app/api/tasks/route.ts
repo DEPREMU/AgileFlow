@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/app/lib/server/auth";
 import { getAllTasks, upsertTask } from "@/app/lib/server/taskStore";
-import { ITask, TaskPriority, TaskStatus, TaskType } from "@/src/patterns/types";
+import {
+  ITask,
+  TaskPriority,
+  TaskStatus,
+  TaskType,
+} from "@/src/patterns/types";
 
 function isTaskType(value: unknown): value is TaskType {
   return value === "Bug" || value === "Feature" || value === "Epic";
@@ -76,7 +81,10 @@ export async function POST(request: NextRequest) {
   const task = parseTask(body);
 
   if (!task) {
-    return NextResponse.json({ error: "Invalid task payload" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid task payload" },
+      { status: 400 },
+    );
   }
 
   const savedTask = upsertTask(task);

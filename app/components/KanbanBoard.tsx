@@ -29,7 +29,10 @@ export function KanbanBoard() {
     };
   }, [tasks]);
 
-  const handleDragOver = (event: DragEvent<HTMLElement>, column: TaskStatus) => {
+  const handleDragOver = (
+    event: DragEvent<HTMLElement>,
+    column: TaskStatus,
+  ) => {
     event.preventDefault();
     if (activeDropZone !== column) {
       setActiveDropZone(column);
@@ -50,7 +53,10 @@ export function KanbanBoard() {
 
   const handleDragLeaveBoard = (event: DragEvent<HTMLElement>) => {
     const nextTarget = event.relatedTarget;
-    if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+    if (
+      !(nextTarget instanceof Node) ||
+      !event.currentTarget.contains(nextTarget)
+    ) {
       setActiveDropZone(null);
     }
   };

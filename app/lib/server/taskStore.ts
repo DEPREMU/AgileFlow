@@ -24,7 +24,9 @@ export function getAllTasks(): ITask[] {
 
 export function upsertTask(nextTask: ITask): ITask {
   const store = getStore();
-  const existingIndex = store.tasks.findIndex((task) => task.id === nextTask.id);
+  const existingIndex = store.tasks.findIndex(
+    (task) => task.id === nextTask.id,
+  );
 
   if (existingIndex >= 0) {
     store.tasks[existingIndex] = nextTask;

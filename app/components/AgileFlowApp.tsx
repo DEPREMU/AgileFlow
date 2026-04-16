@@ -52,7 +52,10 @@ function CollaborationControls() {
             Sign Out
           </button>
         ) : (
-          <form onSubmit={handleSignIn} className="flex flex-wrap items-center gap-2">
+          <form
+            onSubmit={handleSignIn}
+            className="flex flex-wrap items-center gap-2"
+          >
             <input
               value={candidateUser}
               onChange={(event) => setCandidateUser(event.target.value)}
@@ -82,10 +85,16 @@ function AgileFlowShell() {
         <header className="mb-6 rounded-3xl border border-zinc-200 bg-white/85 p-6 shadow-sm backdrop-blur">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-500">Evidence 4</p>
-              <h1 className="mt-1 text-3xl font-semibold text-zinc-900">AgileFlow Kanban Board</h1>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-500">
+                Evidence 4
+              </p>
+              <h1 className="mt-1 text-3xl font-semibold text-zinc-900">
+                AgileFlow Kanban Board
+              </h1>
               <p className="mt-2 max-w-3xl text-sm text-zinc-600">
-                A production-ready board using Factory Method, Adapter, and Observer patterns with a zero-dollar monthly run cost on Vercel Free.
+                A production-ready board using Factory Method, Adapter, and
+                Observer patterns with a zero-dollar monthly run cost on Vercel
+                Free.
               </p>
             </div>
 

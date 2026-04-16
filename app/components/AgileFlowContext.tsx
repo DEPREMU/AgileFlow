@@ -249,8 +249,7 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
           setTasksIfMounted(loaded);
           return;
         }
-      } catch {
-      }
+      } catch {}
 
       const localDatabase = new LocalStorageAdapter();
       const loaded = await localDatabase.getTasks();
@@ -370,28 +369,31 @@ export function AgileFlowProvider({ children }: { children: React.ReactNode }) {
     };
   }, [toasts, dismissToast]);
 
-  const createTask = useCallback(async (input: CreateTaskInput) => {
-    const services = servicesRef.current;
-    if (!services) {
-      return;
-    }
+  const createTask = useCallback(
+    async (input: CreateTaskInput) => {
+      const services = servicesRef.current;
+      if (!services) {
+        return;
+      }
 
-    const newTask = TaskFactory.createTask(
-      input.title,
-      input.description,
-      input.type,
-    );
+      const newTask = TaskFactory.createTask(
+        input.title,
+        input.description,
+        input.type,
+      );
 
-    try {
-      setTasks((current) => [newTask, ...current]);
-      await services.database.saveTask(newTask);
-    } catch {
-      await loadTasksFromDatabase(services.database);
-      return;
-    }
+      try {
+        setTasks((current) => [newTask, ...current]);
+        await services.database.saveTask(newTask);
+      } catch {
+        await loadTasksFromDatabase(services.database);
+        return;
+      }
 
-    services.eventManager.notify("TASK_CREATED", { task: newTask });
-  }, [loadTasksFromDatabase]);
+      services.eventManager.notify("TASK_CREATED", { task: newTask });
+    },
+    [loadTasksFromDatabase],
+  );
 
   const moveTask = useCallback(
     async (taskId: string, nextStatus: TaskStatus) => {
