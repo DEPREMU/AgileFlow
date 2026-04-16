@@ -1,36 +1,47 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AgileFlow
 
-## Getting Started
+AgileFlow is a production-ready Kanban board built with Next.js App Router, strict TypeScript, and Tailwind CSS.
 
-First, run the development server:
+## Core Features
+
+- Three-column board: To Do, In Progress, Done.
+- Create tasks with title, description, and type (Bug, Feature, Epic).
+- Move tasks between columns.
+- Live Activity Log sidebar for task creation and movement events.
+- Toast notifications for task lifecycle events.
+- Dedicated system architecture and cost page at /architecture.
+
+## Architecture Patterns
+
+- Factory Method: src/patterns/factory/TaskFactory.ts
+- Adapter: src/patterns/adapter/IDatabase.ts + src/patterns/adapter/LocalStorageAdapter.ts
+- Observer: src/patterns/observer/TaskEventManager.ts + src/patterns/observer/observers.ts
+
+Read PATTERNS.md for full explanation, trade-offs, and benefits.
+
+## Run Locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Build for Production
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run lint
+npm run build
+npm run start
+```
 
-## Learn More
+## Cost Model
 
-To learn more about Next.js, take a look at the following resources:
+- Hosting: Vercel Free tier
+- Persistence: browser localStorage through Adapter pattern
+- Monthly runtime cost for this prototype: 0 USD
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deployment
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+This project is ready to deploy to Vercel with default Next.js settings.
